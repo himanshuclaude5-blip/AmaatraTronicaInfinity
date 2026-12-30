@@ -1,8 +1,6 @@
 /* Every fact on the page lives here. Edit this file to update the site. */
 
 export const CONFIG = {
-  // Where enquiries are POSTed (JSON). Empty: the form says nothing was sent.
-  endpoint: '',
   // e.g. '+91 98XXXXXXXX'. Empty: a placeholder number shows and opens the form.
   phone: '+91 93184 04514',
   // Digits only with country code, e.g. '9198XXXXXXXX'.

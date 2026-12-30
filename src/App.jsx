@@ -1,27 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, createContext, useContext, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Button } from '@astryxdesign/core/Button';
-import { TextInput } from '@astryxdesign/core/TextInput';
 import { Selector } from '@astryxdesign/core/Selector';
-import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { Query } from '@lucasmarkes/hairline/react';
 import { CoinStacks, DelhiBorder, Formwork, GreenPark, Layouts, PoolSide, SitePin, TowerFloors, TownPlan } from './Drawings.jsx';
 import { CONFIG, DISTANCES, EOI, FUTURE, HOMES, PLAN, RATES, faqs, inr, priceOf, short } from './data.js';
 import { PHOTOS } from './photos.js';
+import { asset } from './assets.js';
 import { PAGES, pageById } from './pages.js';
 import { Icon, Mark } from './Icons.jsx';
 
 const NAV = PAGES.filter((p) => p.id !== 'home');
-const href = (id) => pageById(id).file;
+/* Links go to page files, or to "#page" in the one-file version. */
+const Links = createContext((id) => pageById(id).file);
+const toView = (id) => `#${id}`;
 
 const PHONE_LABEL = CONFIG.phone || '+91 00000 00000';
 const MAP = 'https://www.google.com/maps?q=Tronica+City,+Loni,+Uttar+Pradesh+201102';
 
-/* Scrolls to the enquiry form and puts the cursor in its first field. */
+/* Scrolls to the enquiry form and moves focus to it. */
 const openForm = () => {
   const card = document.getElementById('enquire');
   if (!card) return;
   card.scrollIntoView();
-  (card.querySelector('input[name="name"]') || card).focus({ preventScroll: true });
+  card.focus({ preventScroll: true });
 };
 
 function CallLink({ className, ask, children }) {
@@ -60,8 +62,12 @@ function Brand() {
 }
 
 function Header({ page, ask }) {
+  const href = useContext(Links);
   const [open, setOpen] = useState(false);
   const toggle = useRef(null);
+
+  // The one-file version changes page without reloading, so the menu has to close itself.
+  useEffect(() => setOpen(false), [page]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -83,7 +89,7 @@ function Header({ page, ask }) {
       </aside>
       <header className="nav">
         <div className="container nav__row">
-          <a className="logo" href={href('home')} aria-current={page === 'home' ? 'page' : undefined}>
+          <a className="logo" href={href('home')} aria-current={page === 'home' ? 'page' : undefined} onClick={() => setOpen(false)}>
             <Brand />
           </a>
           <button
@@ -99,7 +105,7 @@ function Header({ page, ask }) {
           <nav id="site-nav" aria-label="Main" className={open ? 'nav__menu is-open' : 'nav__menu'}>
             <div className="nav__links">
               {NAV.map((p) => (
-                <a key={p.id} href={p.file} aria-current={page === p.id ? 'page' : undefined} onClick={() => setOpen(false)}>
+                <a key={p.id} href={href(p.id)} aria-current={page === p.id ? 'page' : undefined} onClick={() => setOpen(false)}>
                   {p.label}
                 </a>
               ))}
@@ -118,89 +124,23 @@ function Header({ page, ask }) {
   );
 }
 
-const EMPTY = { name: '', mobile: '', consent: false };
+const FORM_URL = 'https://app.aiautofunnel.com/form/tronica-enquiry-form';
 
-const INTERESTS = [
-  { value: 'unsure', label: 'Not sure yet' },
-  ...HOMES.map((h) => ({ value: h.id, label: `${h.name}, ${h.area.toLocaleString('en-IN')} sq. ft.` })),
-  { value: 'brochure', label: 'Brochure' },
-  { value: 'visit', label: 'Site visit' },
-  { value: 'callback', label: 'A call back' },
-];
-
-function validate(v) {
-  const errors = {};
-  if (!v.name.trim()) errors.name = 'Enter your name.';
-  if (!/^(\+?91)?[6-9]\d{9}$/.test(v.mobile.replace(/[\s-]/g, ''))) errors.mobile = 'Enter a 10-digit Indian mobile number.';
-  if (!v.consent) errors.consent = 'Tick the box so we are allowed to contact you.';
-  return errors;
-}
-
-function EnquiryForm({ interest, setInterest }) {
-  const [values, setValues] = useState(EMPTY);
-  const [errors, setErrors] = useState({});
-  const [state, setState] = useState({ kind: 'idle', text: '' });
-  const form = useRef(null);
-
-  const set = (key) => (value) => {
-    setValues((v) => ({ ...v, [key]: value }));
-    setErrors((e) => ({ ...e, [key]: undefined }));
-  };
-  const status = (key) => (errors[key] ? { type: 'error', message: errors[key] } : undefined);
-
-  async function submit(e) {
-    e.preventDefault();
-    const found = validate(values);
-    setErrors(found);
-    const bad = Object.keys(found);
-    if (bad.length) {
-      setState({ kind: 'error', text: bad.length === 1 ? '1 field needs a fix.' : `${bad.length} fields need a fix.` });
-      form.current.querySelector(`[name="${bad[0]}"]`)?.focus();
-      return;
-    }
-    if (!CONFIG.endpoint) {
-      setState({ kind: 'warn', text: 'Nothing was sent: this form is not connected yet.' });
-      return;
-    }
-    setState({ kind: 'busy', text: 'Sending…' });
-    try {
-      const res = await fetch(CONFIG.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...values, interest: INTERESTS.find((i) => i.value === interest)?.label }),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      setState({ kind: 'ok', text: 'Sent. Your enquiry has been received.' });
-      setValues(EMPTY);
-    } catch {
-      setState({ kind: 'error', text: 'That did not go through. Check your connection and try again.' });
-    }
-  }
-
+/* The AutoFunnel form. The script in index.html fills the frame and passes on where the visitor came from. */
+function EnquiryForm() {
+  const frame = useRef(null);
+  useEffect(() => window.tronicaForm?.(frame.current), []);
   return (
     <div id="enquire" className="enquiry" tabIndex={-1}>
-      <h2>Enquire now</h2>
-      <p className="enquiry__sub">Ask for the price list, floor plans or a site visit.</p>
-      <form ref={form} onSubmit={submit} noValidate>
-        <noscript><p>This form needs JavaScript to run.</p></noscript>
-        <TextInput label="Full name" htmlName="name" autoComplete="name" isRequired value={values.name} onChange={set('name')} status={status('name')} size="lg" />
-        <TextInput label="Mobile number" htmlName="mobile" type="tel" inputMode="tel" autoComplete="tel" isRequired value={values.mobile} onChange={set('mobile')} status={status('mobile')} size="lg" />
-        <Selector label="Interested in" htmlName="interest" size="lg" value={interest} onChange={setInterest} options={INTERESTS} />
-        <CheckboxInput
-          label="I agree to be contacted by phone, SMS, WhatsApp or email about this project (required)."
-          htmlName="consent"
-          value={values.consent}
-          onChange={set('consent')}
-          status={status('consent')}
-        />
-        <Button label="Send enquiry" type="submit" variant="primary" size="lg" isLoading={state.kind === 'busy'} />
-        <p className={`form__status form__status--${state.kind}`} role="status">{state.text}</p>
-      </form>
+      <iframe ref={frame} title="Enquiry form" referrerPolicy="unsafe-url" />
+      <p>
+        <a href={FORM_URL} target="_blank" rel="noopener">Open the form in a new tab</a>
+      </p>
     </div>
   );
 }
 
-function Hero({ interest, setInterest }) {
+function Hero() {
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero__arches" aria-hidden="true"><i /><i /><i /></div>
@@ -232,7 +172,7 @@ function Hero({ interest, setInterest }) {
             </div>
           </dl>
         </div>
-        <EnquiryForm interest={interest} setInterest={setInterest} />
+        <EnquiryForm />
       </div>
     </section>
   );
@@ -261,7 +201,7 @@ const PARK = PHOTOS.find((p) => p.src.endsWith('park.webp'));
 function Panorama({ image, className = '' }) {
   return (
     <figure className={`panorama ${className}`}>
-      <img src={image.src} width="1920" height="640" alt={image.alt} />
+      <img src={asset(image.src)} width="1920" height="640" alt={image.alt} />
       <figcaption>Illustrative artist’s impression. It does not show the approved design.</figcaption>
     </figure>
   );
@@ -272,6 +212,7 @@ const ABOUT =
 
 /* Home: a short introduction that hands over to the Overview page. */
 function Welcome() {
+  const href = useContext(Links);
   return (
     <section className="section" aria-labelledby="welcome-title">
       <div className="container">
@@ -291,6 +232,7 @@ function Welcome() {
 
 /* Home: one card per inner page, each led by the figure a buyer looks for there. */
 function Explore() {
+  const href = useContext(Links);
   const cards = [
     ['overview', '2 & 3 BHK', 'Homes from 1,100 to 1,770 sq. ft. in a planned township'],
     ['prices', `${short(priceOf(HOMES[0], RATES.prelaunch))}*`, 'Starting price at the pre-launch rate'],
@@ -321,7 +263,7 @@ function Explore() {
   );
 }
 
-function Overview({ ask }) {
+function Overview({ ask, image = PARK }) {
   const facts = [
     ['Developer', CONFIG.builderName],
     ['Location', 'Tronica City, Delhi-Dehradun Highway'],
@@ -336,7 +278,7 @@ function Overview({ ask }) {
     <>
       <section className="section overview" aria-labelledby="overview-title">
         <div className="container">
-          <Panorama image={PARK} className="panorama--park" />
+          <Panorama image={image} className={image === PARK ? 'panorama--park' : ''} />
           <div className="overview__grid">
             <div>
               <p className="kicker">About the project</p>
@@ -416,12 +358,13 @@ function Highlights() {
   );
 }
 
-function Prices({ ask }) {
+function Prices({ ask, head }) {
+  const href = useContext(Links);
   const biggest = HOMES.at(-1);
   return (
     <section className="section" aria-labelledby="prices-title">
       <div className="container">
-        <h2 id="prices-title" className="visually-hidden">Rates and layouts</h2>
+        {head ?? <h2 id="prices-title" className="visually-hidden">Rates and layouts</h2>}
 
         <dl className="rates">
           <div>
@@ -475,7 +418,7 @@ function Prices({ ask }) {
   );
 }
 
-function Payment({ ask }) {
+function Payment({ ask, head }) {
   const [homeId, setHomeId] = useState(HOMES[0].id);
   const home = HOMES.find((h) => h.id === homeId) ?? HOMES[0];
   const price = priceOf(home, RATES.prelaunch);
@@ -484,7 +427,7 @@ function Payment({ ask }) {
   return (
     <section className="section night payment" aria-labelledby="payment-title">
       <div className="container">
-        <h2 id="payment-title" className="visually-hidden">Payment stages</h2>
+        {head ?? <h2 id="payment-title" className="visually-hidden">Payment stages</h2>}
 
         <div className="payment__bar">
           <p className="payment__eoi">
@@ -527,16 +470,16 @@ function Payment({ ask }) {
   );
 }
 
-function Amenities() {
+function Amenities({ head }) {
   return (
     <section className="section" aria-labelledby="amenities-title">
       <div className="container">
-        <h2 id="amenities-title" className="visually-hidden">Amenity images</h2>
+        {head ?? <h2 id="amenities-title" className="visually-hidden">Amenity images</h2>}
         <ul className="mosaic">
           {PHOTOS.map((p) => (
             <li key={p.title}>
               <figure>
-                <img src={p.src} alt={p.alt} width="1200" height="900" loading="lazy" />
+                <img src={asset(p.src)} alt={p.alt} width="1200" height="900" loading="lazy" />
                 <figcaption>{p.title}</figcaption>
               </figure>
             </li>
@@ -628,7 +571,7 @@ function Visit({ ask }) {
 }
 
 /* Inner pages have no hero form, so each closes with one. What sits beside it belongs to that page. */
-function EnquiryBand({ title, text, hint, Figure, interest, setInterest }) {
+function EnquiryBand({ title, text, hint, Figure }) {
   return (
     <section className="visit" aria-labelledby="visit-title">
       <div className="container visit__grid visit__grid--form">
@@ -640,7 +583,7 @@ function EnquiryBand({ title, text, hint, Figure, interest, setInterest }) {
           </div>
           <p className="visit__hint">{hint}</p>
         </div>
-        <EnquiryForm interest={interest} setInterest={setInterest} />
+        <EnquiryForm />
       </div>
     </section>
   );
@@ -649,6 +592,7 @@ function EnquiryBand({ title, text, hint, Figure, interest, setInterest }) {
 const fill = (value, fallback) => value || <span className="fill">{fallback}</span>;
 
 function Footer() {
+  const href = useContext(Links);
   return (
     <footer className="footer">
       <div className="container">
@@ -675,7 +619,7 @@ function Footer() {
           <nav aria-label="Footer">
             <h2>Quick links</h2>
             {PAGES.map((p) => (
-              <a key={p.id} href={p.file}>{p.label}</a>
+              <a key={p.id} href={href(p.id)}>{p.label}</a>
             ))}
           </nav>
         </div>
@@ -700,7 +644,11 @@ function Contact({ ask }) {
   const [hidden, setHidden] = useState(true);
   useEffect(() => {
     const card = document.getElementById('enquire');
-    const io = new IntersectionObserver((entries) => setHidden(entries[0].isIntersecting));
+    const io = new IntersectionObserver((entries) => {
+      setHidden(entries[0].isIntersecting);
+      // The "Contact Us" button is made outside React; it stays off the form too.
+      document.documentElement.classList.toggle('form-in-view', entries[0].isIntersecting);
+    });
     if (card) io.observe(card);
     return () => io.disconnect();
   }, []);
@@ -741,7 +689,7 @@ const INNER = {
     Body: Prices,
     band: {
       title: 'Get your cost sheet',
-      text: 'Pick a layout in the form and ask for its price with taxes and other charges.',
+      text: 'Name the layout in your message and ask for its price with taxes and other charges.',
       hint: 'Point at a layout. These are sketches, not floor plans.',
       Figure: Layouts,
     },
@@ -778,28 +726,80 @@ const INNER = {
   },
 };
 
-export default function App({ page = 'home' }) {
-  const [interest, setInterest] = useState('unsure');
-  const ask = (what) => {
-    if (what) setInterest(what);
-    openForm();
-  };
-  const inner = INNER[page];
+/* One file, several pages: the menu swaps what is shown. The address keeps "#prices", so Back and shared links work. */
+function useViews(active, setView) {
+  useEffect(() => {
+    if (!active) return undefined;
+    // AutoFunnel shows the page inside a frame, and the address bar belongs to the window around it.
+    let host = window;
+    try {
+      if (window.location.protocol === 'about:' && window.parent.location.href) host = window.parent;
+    } catch {
+      /* A frame from another site: keep to our own window. */
+    }
+    const isPage = (id) => PAGES.some((p) => p.id === id);
+    const show = (id) => {
+      flushSync(() => setView(id));
+      document.title = pageById(id).title;
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      document.getElementById('main')?.focus({ preventScroll: true });
+    };
+    const fromAddress = () => {
+      const id = host.location.hash.slice(1);
+      show(isPage(id) ? id : 'home');
+    };
+    // Every "#…" link is handled here: a plain one would load the outer page inside the frame.
+    const onClick = (e) => {
+      const link = e.target.closest?.('a[href^="#"]');
+      if (!link) return;
+      e.preventDefault();
+      const id = link.getAttribute('href').slice(1);
+      if (!isPage(id)) {
+        const target = id === 'top' ? document.documentElement : document.getElementById(id);
+        target?.scrollIntoView();
+        target?.focus?.({ preventScroll: true });
+        return;
+      }
+      try {
+        const address = id === 'home' ? host.location.pathname + host.location.search : `#${id}`;
+        host.history.pushState(host.history.state, '', address);
+      } catch {
+        /* The address stays as it is; the page still changes. */
+      }
+      show(id);
+    };
+    document.addEventListener('click', onClick, true);
+    host.addEventListener('popstate', fromAddress);
+    if (isPage(host.location.hash.slice(1))) fromAddress();
+    return () => {
+      document.removeEventListener('click', onClick, true);
+      host.removeEventListener('popstate', fromAddress);
+    };
+  }, [active, setView]);
+}
 
-  return (
+export default function App({ page = 'home' }) {
+  const single = page === 'single';
+  const [view, setView] = useState('home');
+  useViews(single, setView);
+  const current = single ? view : page;
+  const ask = openForm;
+  const inner = INNER[current];
+
+  const site = (
     <div id="top">
       <a className="skip" href="#main">Skip to content</a>
-      <Header page={page} ask={ask} />
+      <Header page={current} ask={ask} />
       <main id="main" tabIndex={-1}>
         {inner ? (
-          <>
+          <Fragment key={current}>
             <PageHero kicker={inner.hero[0]} title={inner.hero[1]} lead={inner.hero[2]} />
             <inner.Body ask={ask} />
-            <EnquiryBand {...inner.band} interest={interest} setInterest={setInterest} />
-          </>
+            <EnquiryBand {...inner.band} />
+          </Fragment>
         ) : (
           <>
-            <Hero interest={interest} setInterest={setInterest} />
+            <Hero />
             <Welcome />
             <Highlights />
             <Explore />
@@ -809,7 +809,8 @@ export default function App({ page = 'home' }) {
         )}
       </main>
       <Footer />
-      <Contact ask={ask} />
+      <Contact key={current} ask={ask} />
     </div>
   );
+  return single ? <Links.Provider value={toView}>{site}</Links.Provider> : site;
 }

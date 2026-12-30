@@ -1,6 +1,6 @@
 // Writes one prerendered HTML file per page into dist/. All pages share one stylesheet and one
 // script, so the browser downloads them once. The pages read without JavaScript.
-import { readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -21,4 +21,21 @@ for (const page of PAGES) {
   writeFileSync(join('dist', page.file), html);
   console.log(`dist/${page.file} ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB`);
 }
+// The whole site in one self-contained file, for site builders that take a single HTML page.
+// The menu swaps pages inside it. It is drawn by the script, and the pictures sit in hidden tags
+// that a builder may move to its own servers.
+const read = (ext) => readFileSync(join('dist/assets', readdirSync('dist/assets').find((f) => f.endsWith(ext))), 'utf8');
+const script = read('.js').replace(/<\/script/gi, '<\\/script');
+const pictures = readdirSync('dist/amenities')
+  .map((name) => `<img data-asset="${name}" alt="" src="data:image/webp;base64,${readFileSync(join('dist/amenities', name)).toString('base64')}">`)
+  .join('\n');
+const single = template
+  .replace(/<script defer src="[^"]*"><\/script>/, '')
+  .replace(/<link rel="stylesheet" href="\.\/assets[^"]*">/, () => `<style>${read('.css')}</style>`)
+  .replace('data-page="home"', 'data-page="single"')
+  .replace('<!--app-->', '')
+  .replace('</body>', () => `<div hidden>\n${pictures}\n</div>\n<script>${script}</script>\n</body>`);
+mkdirSync('dist-single', { recursive: true });
+writeFileSync('dist-single/index.html', single);
+console.log(`dist-single/index.html ${(Buffer.byteLength(single) / 1024).toFixed(0)} KB`);
 rmSync('dist-ssr', { recursive: true, force: true });

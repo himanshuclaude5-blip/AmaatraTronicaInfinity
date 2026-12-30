@@ -13,6 +13,78 @@
   </head>
   <body>
     <div id="root" data-page="home"><!--app--></div>
+    <!-- AutoFunnel enquiry form: the "Contact Us" pop-up, and the same form inside the page. -->
+    <script>
+(function(){
+  var BASE = "https://app.aiautofunnel.com/form/tronica-enquiry-form";
+  var UTM = ['utm_source','utm_medium','utm_campaign','utm_term','utm_content'];
+  function cookie(n){ var m = document.cookie.match('(?:^|; )' + n + '=([^;]*)'); return m ? decodeURIComponent(m[1]) : ''; }
+  // AutoFunnel shows a page inside an "about:srcdoc" frame, so the real address and ad tags are on the parent.
+  function page(){ try { if (location.protocol === 'about:') return window.parent.location; } catch(e){} return location; }
+  function ctx(){
+    var here = page(), sp = new URLSearchParams(here.search), utm = {};
+    UTM.forEach(function(k){ var v = sp.get(k); if (v) utm[k] = v; });
+    return { source_type: 'external_site', source_url: here.href, page_title: document.title, referrer: document.referrer || '', utm_params: utm, fbp: cookie('_fbp'), fbc: cookie('_fbc') };
+  }
+  function frameSrc(){
+    var x = ctx(), p = new URLSearchParams();
+    p.set('parent_source_type', x.source_type);
+    p.set('source_url', x.source_url);
+    if (x.referrer) p.set('parent_referrer', x.referrer);
+    if (x.page_title) p.set('parent_page_title', encodeURIComponent(x.page_title));
+    UTM.forEach(function(k){ if (x.utm_params[k]) p.set('parent_' + k, x.utm_params[k]); });
+    if (x.fbp) p.set('parent_fbp', x.fbp);
+    if (x.fbc) p.set('parent_fbc', x.fbc);
+    return BASE + (BASE.indexOf('?') >= 0 ? '&' : '?') + p.toString();
+  }
+  function answer(frame, e){
+    if (e.source !== frame.contentWindow || !e.data) return;
+    if (e.data.type === 'analytics:context:request') {
+      frame.contentWindow.postMessage({ type: 'analytics:context:response', context: ctx() }, new URL(BASE).origin);
+    }
+  }
+  // The page calls this for the form that sits in it.
+  window.tronicaForm = function(frame){
+    function onMessage(e){ answer(frame, e); }
+    window.addEventListener('message', onMessage);
+    frame.src = frameSrc();
+    return function(){ window.removeEventListener('message', onMessage); };
+  };
+  var btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = 'Contact Us';
+  btn.className = 'contact-us';
+  document.body.appendChild(btn);
+  btn.onclick = function(){
+    var overlay = document.createElement('div');
+    overlay.className = 'popup';
+    var box = document.createElement('div');
+    box.className = 'popup__box';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-modal', 'true');
+    box.setAttribute('aria-label', 'Contact us');
+    var close = document.createElement('button');
+    close.type = 'button';
+    close.innerHTML = '&times;';
+    close.className = 'popup__close';
+    close.setAttribute('aria-label', 'Close');
+    var f = document.createElement('iframe');
+    f.title = 'Enquiry form';
+    f.src = frameSrc();
+    f.setAttribute('referrerpolicy', 'unsafe-url');
+    function onMessage(e){ answer(f, e); }
+    function onKey(e){ if (e.key === 'Escape') dismiss(); }
+    function dismiss(){ window.removeEventListener('message', onMessage); document.removeEventListener('keydown', onKey); overlay.remove(); btn.focus(); }
+    close.onclick = dismiss;
+    overlay.addEventListener('click', function(e){ if (e.target === overlay) dismiss(); });
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('message', onMessage);
+    box.appendChild(close); box.appendChild(f); overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    close.focus();
+  };
+})();
+    </script>
     <script type="module" src="/src/entry-client.jsx"></script>
   </body>
 </html>
